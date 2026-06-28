@@ -1,0 +1,8 @@
+# 아침 브리핑 프로그램 의존성
+# 설치: pip install -r requirements.txt
+
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+feedparser>=6.0.0
+lxml>=5.0.0
+yfinance>=0.2.40
