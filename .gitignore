@@ -1,0 +1,5 @@
+config_local.py
+kakao_token.json
+__pycache__/
+*.pyc
+.env
