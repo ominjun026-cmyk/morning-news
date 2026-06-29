@@ -1,20 +1,25 @@
 name: Morning Briefing
 
-# 매일 오전 8시(한국 시간) + 수동 실행 버튼
+# 매일 오전 8시 5분(한국) + 수동 실행
+# GitHub cron 은 UTC 기준, 정각(0분)은 서버 부하로 건너뛰는 경우가 많아 5분으로 설정
 on:
   schedule:
-    - cron: "0 23 * * *"  # 한국 08:00 = UTC 23:00
+    - cron: "5 23 * * *"  # 한국 08:05 = UTC 23:05
   workflow_dispatch:
 
 permissions:
   contents: read
-  models: read  # GitHub Models 사용 권한
+  models: read
 
 jobs:
   send-briefing:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
+      - name: 실행 시각 확인 (UTC)
+        run: echo "scheduled run at UTC $(date -u '+%Y-%m-%d %H:%M:%S')"
+
       - name: 코드 받아오기
         uses: actions/checkout@v4
 
