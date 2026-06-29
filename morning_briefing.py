@@ -64,7 +64,9 @@ def main():
         print("[실패] 일부 메시지 전송에 실패했습니다:")
         for i, r in enumerate(results, start=1):
             print(f"  {i}번째: {r}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
     main()
+  
