@@ -43,7 +43,7 @@ def _fetch_ticker(symbol: str, label: str) -> str:
 def fetch_finance() -> str:
     """금융 지표 섹션 전체 문자열."""
     lines = [
-        "📈 2. 글로벌 금융 지표",
+        "📈 글로벌 금융 지표",
         _fetch_ticker("USDKRW=X", "원/달러 환율"),
         _fetch_ticker("^IXIC", "미국 나스닥"),
         _fetch_ticker("^GSPC", "S&P 500"),

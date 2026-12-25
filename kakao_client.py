@@ -57,16 +57,17 @@ def refresh_access_token(tokens):
     return tokens
 
 
-def _post_text(access_token, text):
+def _post_text(access_token, text, link=None, button=None):
     """텍스트 메시지 1건을 카카오톡 '나와의 채팅'으로 보냅니다."""
+    link = link or "https://news.google.com"
     message = {
         "object_type": "text",
         "text": text,
         "link": {
-            "web_url": "https://news.google.com",
-            "mobile_web_url": "https://news.google.com",
+            "web_url": link,
+            "mobile_web_url": link,
         },
-        "button_title": "뉴스 더보기",
+        "button_title": button or "뉴스 더보기",
     }
 
     return requests.post(
@@ -111,50 +112,30 @@ def split_for_kakao(text: str, max_len: int = KAKAO_TEXT_MAX_LEN) -> list[str]:
     return chunks
 
 
-def send_to_me(text: str) -> dict:
+def send_to_me(text: str, link: str | None = None, button: str | None = None) -> dict:
     """짧은 메시지 1건 전송."""
     tokens = _load_tokens()
-    response = _post_text(tokens["access_token"], text)
+    response = _post_text(tokens["access_token"], text, link, button)
     result = response.json()
 
     if result.get("code") == -401:
         tokens = refresh_access_token(tokens)
-        response = _post_text(tokens["access_token"], text)
+        response = _post_text(tokens["access_token"], text, link, button)
         result = response.json()
 
     return result
 
 
-def send_long_message(text: str) -> list[dict]:
-    """
-    긴 브리핑 문자열을 여러 카카오 메시지로 나눠 순서대로 전송합니다.
-    """
-    # "[12/34]\n" 머리말까지 합쳐 200자를 넘지 않도록 여유를 둡니다.
-    parts = split_for_kakao(text, KAKAO_TEXT_MAX_LEN - 10)
-    total = len(parts)
+def send_messages(messages: list[dict]) -> list[dict]:
+    """메시지 목록을 순서대로 보냅니다. 하나라도 실패하면 멈춥니다."""
     results = []
-
-    tokens = _load_tokens()
-
-    for i, part in enumerate(parts, start=1):
-        header = f"[{i}/{total}]\n" if total > 1 else ""
-        body = header + part
-
-        response = _post_text(tokens["access_token"], body)
-        result = response.json()
-
-        if result.get("code") == -401:
-            tokens = refresh_access_token(tokens)
-            response = _post_text(tokens["access_token"], body)
-            result = response.json()
-
-        results.append(result)
-
-        if result.get("result_code") != 0:
-            break
-
-        # 연속 전송 시 카카오 서버 부담을 줄이기 위한 짧은 대기
-        if i < total:
-            time.sleep(0.3)
-
+    for message in messages:
+        # 보통은 이미 200자 이하라 그대로 1건으로 나갑니다.
+        for part in split_for_kakao(message["text"]):
+            if results:
+                time.sleep(0.3)  # 연속 전송 시 카카오 서버 부담을 줄이기 위한 짧은 대기
+            result = send_to_me(part, message.get("link"), message.get("button"))
+            results.append(result)
+            if result.get("result_code") != 0:
+                return results
     return results

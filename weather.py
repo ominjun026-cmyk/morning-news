@@ -118,7 +118,7 @@ def format_weather_section(city: str, data: dict) -> str:
     pm25_text = f"{data['pm25']:.0f}㎍/㎥ ({data['dust_label']})" if data["pm25"] is not None else data["dust_label"]
 
     return (
-        f"☀️ 1. 오늘 날씨 ({city})\n"
+        f"☀️ 오늘 날씨 ({city})\n"
         f"- 현재 {data['current_temp']:.0f}°C / 낮 최고 {data['high_temp']:.0f}°C, {data['condition']}\n"
         f"- 미세먼지(PM2.5): {pm25_text}\n"
         f"- 강수확률 {data['rain_prob']}% → 우산 {data['umbrella']}"
