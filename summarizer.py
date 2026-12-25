@@ -13,9 +13,11 @@ import requests
 from config import GEMINI_API_KEY, GEMINI_MODEL
 
 SUMMARY_PROMPT = (
-    "아래 뉴스를 한국어로 2~3줄 핵심 요약해줘. "
-    "정치적 편향 없이 사실 위주로, 초보자도 이해하기 쉽게. "
-    "주어진 내용에 없는 사실은 지어내지 말고, 제목뿐이면 한 줄로만 풀어 써줘.\n\n"
+    "아래 뉴스를 한국어 한두 문장, 90자 이내로 요약해줘. "
+    "정치적 편향 없이 사실 위주로, 초보자도 이해하기 쉽게 '~다.'로 끝나는 문장으로 써줘. "
+    "주어진 내용에 없는 사실은 지어내지 마. "
+    "인사말, 안내 문구, 글머리 기호 없이 요약 문장만 출력해. "
+    "본문이 부족해도 그 사실을 언급하지 말고 제목만으로 한 문장을 써줘.\n\n"
     "제목: {title}\n"
     "본문: {body}"
 )
@@ -57,6 +59,7 @@ def _summarize_with_gemini(title: str, body: str) -> str:
 
     parts = response.json()["candidates"][0]["content"]["parts"]
     text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    text = " ".join(text.replace("*", "").split())
     if not text:
         raise RuntimeError("Gemini 응답이 비어 있습니다")
     return text

@@ -19,8 +19,8 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
-from briefing import build_briefing_text
-from kakao_client import KakaoLoginExpired, send_long_message
+from briefing import build_messages
+from kakao_client import KakaoLoginExpired, send_messages
 
 
 def main():
@@ -36,12 +36,12 @@ def main():
     print("-" * 50)
 
     try:
-        text = build_briefing_text()
+        messages = build_messages()
     except Exception as e:
         print(f"[오류] 브리핑 생성 실패: {e}")
         sys.exit(1)
 
-    print(text)
+    print("\n\n----- 다음 메시지 -----\n".join(messages))
     print("-" * 50)
 
     if args.preview:
@@ -50,7 +50,7 @@ def main():
 
     print("카카오톡으로 전송 중...")
     try:
-        results = send_long_message(text)
+        results = send_messages(messages)
     except FileNotFoundError:
         print("[오류] kakao_token.json 이 없습니다.")
         print("       먼저 python get_token.py 로 토큰을 발급하세요.")

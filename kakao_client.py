@@ -62,11 +62,8 @@ def _post_text(access_token, text):
     message = {
         "object_type": "text",
         "text": text,
-        "link": {
-            "web_url": "https://news.google.com",
-            "mobile_web_url": "https://news.google.com",
-        },
-        "button_title": "뉴스 더보기",
+        # 카카오 콘솔에 등록된 도메인으로만 이동할 수 있어 링크를 비워 둡니다.
+        "link": {},
     }
 
     return requests.post(
@@ -125,36 +122,16 @@ def send_to_me(text: str) -> dict:
     return result
 
 
-def send_long_message(text: str) -> list[dict]:
-    """
-    긴 브리핑 문자열을 여러 카카오 메시지로 나눠 순서대로 전송합니다.
-    """
-    # "[12/34]\n" 머리말까지 합쳐 200자를 넘지 않도록 여유를 둡니다.
-    parts = split_for_kakao(text, KAKAO_TEXT_MAX_LEN - 10)
-    total = len(parts)
+def send_messages(messages: list[str]) -> list[dict]:
+    """메시지 목록을 순서대로 보냅니다. 하나라도 실패하면 멈춥니다."""
     results = []
-
-    tokens = _load_tokens()
-
-    for i, part in enumerate(parts, start=1):
-        header = f"[{i}/{total}]\n" if total > 1 else ""
-        body = header + part
-
-        response = _post_text(tokens["access_token"], body)
-        result = response.json()
-
-        if result.get("code") == -401:
-            tokens = refresh_access_token(tokens)
-            response = _post_text(tokens["access_token"], body)
-            result = response.json()
-
-        results.append(result)
-
-        if result.get("result_code") != 0:
-            break
-
-        # 연속 전송 시 카카오 서버 부담을 줄이기 위한 짧은 대기
-        if i < total:
-            time.sleep(0.3)
-
+    for message in messages:
+        # 보통은 이미 200자 이하라 그대로 1건으로 나갑니다.
+        for part in split_for_kakao(message):
+            if results:
+                time.sleep(0.3)  # 연속 전송 시 카카오 서버 부담을 줄이기 위한 짧은 대기
+            result = send_to_me(part)
+            results.append(result)
+            if result.get("result_code") != 0:
+                return results
     return results
