@@ -1,7 +1,7 @@
 name: Morning Briefing
 
 # 매일 오전 8시 5분(한국) + 수동 실행
-# GitHub cron 은 UTC 기준, 정각(0분)은 서버 부하로 건너뛰는 경우가 많아 5분으로 설정
+# GitHub 예약 실행은 서버 사정에 따라 몇 시간씩 늦어질 수 있습니다.
 on:
   schedule:
     - cron: "5 23 * * *"  # 한국 08:05 = UTC 23:05
@@ -9,7 +9,9 @@ on:
 
 permissions:
   contents: read
-  models: read
+
+concurrency:
+  group: morning-briefing
 
 jobs:
   send-briefing:
@@ -17,14 +19,11 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - name: 실행 시각 확인 (UTC)
-        run: echo "scheduled run at UTC $(date -u '+%Y-%m-%d %H:%M:%S')"
-
       - name: 코드 받아오기
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Python 설치
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -35,14 +34,31 @@ jobs:
         env:
           KAKAO_TOKEN_JSON: ${{ secrets.KAKAO_TOKEN_JSON }}
         run: |
-          echo "$KAKAO_TOKEN_JSON" > kakao_token.json
+          printf '%s' "$KAKAO_TOKEN_JSON" > kakao_token.json
           python -c "import json; json.load(open('kakao_token.json')); print('kakao_token.json OK')"
+          python -c "import json; print(json.load(open('kakao_token.json'))['refresh_token'])" | sha256sum > "$RUNNER_TEMP/before"
 
       - name: 아침 브리핑 생성 및 카카오톡 전송
         env:
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
-          LLM_PROVIDER: github
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_MODEL: openai/gpt-4o-mini
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python morning_briefing.py
+
+      # 카카오는 한 달쯤 지나면 리프레시 토큰을 교체하고 기존 토큰을 폐기합니다.
+      # 새 토큰을 Secret 에 다시 저장해야 다음 날에도 동작합니다.
+      - name: 교체된 카카오 토큰 저장
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          [ -f "$RUNNER_TEMP/before" ] || exit 0
+          python -c "import json; print(json.load(open('kakao_token.json'))['refresh_token'])" | sha256sum > "$RUNNER_TEMP/after"
+          if cmp -s "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; then
+            echo "리프레시 토큰 변경 없음"
+          elif [ -z "$GH_TOKEN" ]; then
+            echo "::error::카카오 토큰이 교체됐지만 GH_PAT Secret 이 없어 저장하지 못했습니다. 다시 로그인해야 합니다."
+            exit 1
+          else
+            gh secret set KAKAO_TOKEN_JSON --repo "$GITHUB_REPOSITORY" < kakao_token.json
+          fi

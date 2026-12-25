@@ -2,7 +2,6 @@
 매일 아침 브리핑 생성 + 카카오톡 전송 (메인 실행 파일)
 
 처음 1회 설치:
-  cd C:\\Users\\minju\\morning-news
   pip install -r requirements.txt
 
 실행:
@@ -21,7 +20,7 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 from briefing import build_briefing_text
-from kakao_client import send_long_message
+from kakao_client import KakaoLoginExpired, send_long_message
 
 
 def main():
@@ -57,7 +56,11 @@ def main():
         print("       먼저 python get_token.py 로 토큰을 발급하세요.")
         sys.exit(1)
 
-    success = all(r.get("result_code") == 0 for r in results)
+    except KakaoLoginExpired as e:
+        print(f"[오류] {e}")
+        sys.exit(1)
+
+    success = bool(results) and all(r.get("result_code") == 0 for r in results)
     if success:
         print(f"[성공] 카카오톡 '나와의 채팅'으로 {len(results)}건 전송 완료!")
     else:

@@ -21,6 +21,10 @@ def _save_tokens(tokens):
         json.dump(tokens, f, ensure_ascii=False, indent=2)
 
 
+class KakaoLoginExpired(RuntimeError):
+    """리프레시 토큰까지 만료돼 다시 로그인해야 하는 상태."""
+
+
 def refresh_access_token(tokens):
     """액세스 토큰이 만료됐을 때 refresh_token으로 새 토큰을 받습니다."""
     data = {
@@ -31,13 +35,22 @@ def refresh_access_token(tokens):
     if CLIENT_SECRET:
         data["client_secret"] = CLIENT_SECRET
 
-    response = requests.post("https://kauth.kakao.com/oauth/token", data=data)
+    response = requests.post(
+        "https://kauth.kakao.com/oauth/token", data=data, timeout=15
+    )
     result = response.json()
 
     if "access_token" not in result:
-        raise RuntimeError(f"토큰 갱신 실패: {result}")
+        if result.get("error_code") == "KOE322":
+            raise KakaoLoginExpired(
+                "카카오 로그인이 만료됐습니다. get_auth_url.py → get_token.py 로 다시 로그인한 뒤 "
+                "KAKAO_TOKEN_JSON Secret 을 새 값으로 바꿔 주세요."
+            )
+        raise RuntimeError(f"토큰 갱신 실패: {result.get('error_code') or result.get('error')}")
 
     tokens["access_token"] = result["access_token"]
+    # 만료가 1달 미만으로 남으면 카카오가 새 리프레시 토큰을 주고 기존 것은 폐기합니다.
+    # 새 토큰을 저장하지 않으면 다음 실행부터 실패합니다. (워크플로가 Secret 에 다시 저장)
     if "refresh_token" in result:
         tokens["refresh_token"] = result["refresh_token"]
     _save_tokens(tokens)
@@ -63,6 +76,7 @@ def _post_text(access_token, text):
             "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
         },
         data={"template_object": json.dumps(message, ensure_ascii=False)},
+        timeout=15,
     )
 
 
@@ -115,7 +129,8 @@ def send_long_message(text: str) -> list[dict]:
     """
     긴 브리핑 문자열을 여러 카카오 메시지로 나눠 순서대로 전송합니다.
     """
-    parts = split_for_kakao(text)
+    # "[12/34]\n" 머리말까지 합쳐 200자를 넘지 않도록 여유를 둡니다.
+    parts = split_for_kakao(text, KAKAO_TEXT_MAX_LEN - 10)
     total = len(parts)
     results = []
 

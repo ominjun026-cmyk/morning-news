@@ -13,16 +13,9 @@ CLIENT_SECRET = os.environ.get("KAKAO_CLIENT_SECRET") or None
 TOKEN_FILE = "kakao_token.json"
 
 # --- AI 요약 설정 ---
-# LLM_PROVIDER: "gemini" (로컬 추천) | "github" (GitHub Actions 추천)
-LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "gemini")
-
 # Google AI Studio (Gemini) — https://aistudio.google.com/apikey
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
-
-# GitHub Models — Actions에서는 GITHUB_TOKEN 자동 사용
-GITHUB_MODELS_TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GITHUB_MODELS_TOKEN", "")
-GITHUB_MODEL = os.environ.get("GITHUB_MODEL", "openai/gpt-4o-mini")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 
 # --- 브리핑 설정 ---
 CITY_NAME = "서울"

@@ -1,30 +1,21 @@
 """
-뉴스 AI 요약 (Gemini 또는 GitHub Models)
+뉴스 AI 요약 (Google Gemini)
 
-로컬 PC (Gemini, 무료):
-  1. https://aistudio.google.com/apikey 에서 API 키 발급
-  2. config_local.py 에 GEMINI_API_KEY 입력
-  3. LLM_PROVIDER = "gemini"
+1. https://aistudio.google.com/apikey 에서 API 키 발급
+2. 로컬: config_local.py 의 GEMINI_API_KEY 에 입력
+   GitHub Actions: 저장소 Secrets 에 GEMINI_API_KEY 등록
 
-GitHub Actions (GitHub Models, 별도 AI 키 불필요):
-  - workflow 에서 LLM_PROVIDER=github, GITHUB_TOKEN 자동 사용
-
-추가 설치 없음 (requests 만 사용)
+키가 없거나 호출이 실패하면 기사 앞부분으로 대신하고, 이유를 로그에 남깁니다.
 """
 
 import requests
 
-from config import (
-    GEMINI_API_KEY,
-    GEMINI_MODEL,
-    GITHUB_MODEL,
-    GITHUB_MODELS_TOKEN,
-    LLM_PROVIDER,
-)
+from config import GEMINI_API_KEY, GEMINI_MODEL
 
 SUMMARY_PROMPT = (
     "아래 뉴스를 한국어로 2~3줄 핵심 요약해줘. "
-    "정치적 편향 없이 사실 위주로, 초보자도 이해하기 쉽게.\n\n"
+    "정치적 편향 없이 사실 위주로, 초보자도 이해하기 쉽게. "
+    "주어진 내용에 없는 사실은 지어내지 말고, 제목뿐이면 한 줄로만 풀어 써줘.\n\n"
     "제목: {title}\n"
     "본문: {body}"
 )
@@ -35,103 +26,51 @@ def _is_placeholder(value: str) -> bool:
 
 
 def _simple_fallback(title: str, body: str) -> str:
-    """AI 키가 없거나 오류일 때 RSS/본문 앞부분으로 대체."""
-    text = body if body and body != title else title
-    text = text.replace("Google News", "").strip()
-    if len(text) <= 120:
-        return text
-
-    parts = text.replace(". ", ".\n").split("\n")
-    picked = []
-    total = 0
-    for part in parts:
-        part = part.strip()
-        if not part:
-            continue
-        picked.append(part)
-        total += len(part)
-        if total >= 100 or len(picked) >= 2:
-            break
-    return "\n".join(picked) if picked else text[:120] + "..."
+    """AI 를 못 쓸 때 본문 앞부분으로 대체. 본문이 제목과 같으면 빈 문자열."""
+    text = (body or "").replace("Google News", "").strip()
+    # 구글 뉴스 RSS 요약은 "제목 언론사" 형태라, 제목을 반복할 뿐이면 생략합니다.
+    headline = title.rsplit(" - ", 1)[0].strip()
+    if not text or (text.startswith(headline) and len(text) <= len(title) + 5):
+        return ""
+    return text if len(text) <= 120 else text[:120].rstrip() + "..."
 
 
 def _summarize_with_gemini(title: str, body: str) -> str:
-    """Google AI Studio Gemini API (무료 티어)."""
     if _is_placeholder(GEMINI_API_KEY):
         raise ValueError("GEMINI_API_KEY 가 없습니다")
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-    prompt = SUMMARY_PROMPT.format(title=title, body=body[:2000])
-
     response = requests.post(
-        url,
-        params={"key": GEMINI_API_KEY},
+        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
+        # 키를 URL 에 넣으면 에러 메시지에 노출될 수 있어 헤더로 보냅니다.
+        headers={"x-goog-api-key": GEMINI_API_KEY},
         json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.4,
-                "maxOutputTokens": 220,
-            },
-        },
-        timeout=30,
-    )
-    response.raise_for_status()
-    data = response.json()
-
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-
-
-def _summarize_with_github(title: str, body: str) -> str:
-    """GitHub Models API (Actions 의 GITHUB_TOKEN 또는 PAT)."""
-    if not GITHUB_MODELS_TOKEN:
-        raise ValueError("GITHUB_TOKEN 또는 GITHUB_MODELS_TOKEN 이 없습니다")
-
-    prompt = SUMMARY_PROMPT.format(title=title, body=body[:2000])
-
-    response = requests.post(
-        "https://models.github.ai/inference/chat/completions",
-        headers={
-            "Authorization": f"Bearer {GITHUB_MODELS_TOKEN}",
-            "Content-Type": "application/json",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-        json={
-            "model": GITHUB_MODEL,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": "당신은 아침 뉴스 브리핑을 작성하는 전문 기자입니다.",
-                },
-                {"role": "user", "content": prompt},
+            "contents": [
+                {"parts": [{"text": SUMMARY_PROMPT.format(title=title, body=body[:2000])}]}
             ],
-            "temperature": 0.4,
-            "max_tokens": 220,
+            # 추론에도 토큰을 쓰는 모델이라 답이 잘리지 않게 넉넉히 둡니다.
+            "generationConfig": {"maxOutputTokens": 2048},
         },
         timeout=60,
     )
-    response.raise_for_status()
-    data = response.json()
+    if not response.ok:
+        raise RuntimeError(f"Gemini HTTP {response.status_code}")
 
-    return data["choices"][0]["message"]["content"].strip()
+    parts = response.json()["candidates"][0]["content"]["parts"]
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    if not text:
+        raise RuntimeError("Gemini 응답이 비어 있습니다")
+    return text
 
 
 def summarize_one_news(title: str, body: str) -> str:
     """뉴스 1건을 2~3줄 한국어 요약으로 변환."""
-    fallback = _simple_fallback(title, body)
-
     try:
-        if LLM_PROVIDER == "github":
-            return _summarize_with_github(title, body)
         return _summarize_with_gemini(title, body)
-    except Exception:
-        return fallback
+    except Exception as e:
+        print(f"[경고] AI 요약 실패, 원문으로 대체: {type(e).__name__}: {e}")
+        return _simple_fallback(title, body)
 
 
 def summarize_news_list(articles: list[dict]) -> list[dict]:
     """뉴스 dict 리스트에 summary 필드를 추가해서 반환."""
-    result = []
-    for article in articles:
-        summary = summarize_one_news(article["title"], article["body"])
-        result.append({**article, "summary": summary})
-    return result
+    return [{**a, "summary": summarize_one_news(a["title"], a["body"])} for a in articles]
