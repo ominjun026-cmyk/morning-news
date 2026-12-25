@@ -17,8 +17,9 @@ def main():
     print()
     print("GitHub 저장소 > Settings > Secrets and variables > Actions")
     print()
-    print("[AI 요약] GitHub Actions 는 GitHub Models 를 자동 사용합니다.")
-    print("         OPENAI / Gemini Secret 은 Actions 에 등록하지 않아도 됩니다.")
+    print("[주의] 아래에 실제 비밀값이 출력됩니다. 화면을 공유하거나 캡처하지 마세요.")
+    print("[AI 요약] GEMINI_API_KEY 도 Secret 으로 등록하세요. (https://aistudio.google.com/apikey)")
+    print("[토큰 자동 저장] GH_PAT 도 등록하세요. 만드는 법은 README 참고.")
     print()
 
     rest_key = ""
@@ -62,10 +63,6 @@ def main():
         print("(kakao_token.json 없음)")
 
     print()
-    print("=" * 60)
-    print("로컬 PC 에서 Gemini 쓰려면 config_local.py 에:")
-    print("  LLM_PROVIDER = 'gemini'")
-    print("  GEMINI_API_KEY = '...'  (https://aistudio.google.com/apikey)")
     print("=" * 60)
 
 
