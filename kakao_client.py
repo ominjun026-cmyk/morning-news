@@ -57,17 +57,13 @@ def refresh_access_token(tokens):
     return tokens
 
 
-def _post_text(access_token, text, link=None, button=None):
+def _post_text(access_token, text):
     """텍스트 메시지 1건을 카카오톡 '나와의 채팅'으로 보냅니다."""
-    link = link or "https://news.google.com"
     message = {
         "object_type": "text",
         "text": text,
-        "link": {
-            "web_url": link,
-            "mobile_web_url": link,
-        },
-        "button_title": button or "뉴스 더보기",
+        # 카카오 콘솔에 등록된 도메인으로만 이동할 수 있어 링크를 비워 둡니다.
+        "link": {},
     }
 
     return requests.post(
@@ -112,29 +108,29 @@ def split_for_kakao(text: str, max_len: int = KAKAO_TEXT_MAX_LEN) -> list[str]:
     return chunks
 
 
-def send_to_me(text: str, link: str | None = None, button: str | None = None) -> dict:
+def send_to_me(text: str) -> dict:
     """짧은 메시지 1건 전송."""
     tokens = _load_tokens()
-    response = _post_text(tokens["access_token"], text, link, button)
+    response = _post_text(tokens["access_token"], text)
     result = response.json()
 
     if result.get("code") == -401:
         tokens = refresh_access_token(tokens)
-        response = _post_text(tokens["access_token"], text, link, button)
+        response = _post_text(tokens["access_token"], text)
         result = response.json()
 
     return result
 
 
-def send_messages(messages: list[dict]) -> list[dict]:
+def send_messages(messages: list[str]) -> list[dict]:
     """메시지 목록을 순서대로 보냅니다. 하나라도 실패하면 멈춥니다."""
     results = []
     for message in messages:
         # 보통은 이미 200자 이하라 그대로 1건으로 나갑니다.
-        for part in split_for_kakao(message["text"]):
+        for part in split_for_kakao(message):
             if results:
                 time.sleep(0.3)  # 연속 전송 시 카카오 서버 부담을 줄이기 위한 짧은 대기
-            result = send_to_me(part, message.get("link"), message.get("button"))
+            result = send_to_me(part)
             results.append(result)
             if result.get("result_code") != 0:
                 return results

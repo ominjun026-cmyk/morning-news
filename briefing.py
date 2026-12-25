@@ -3,7 +3,7 @@
 
 카카오톡 텍스트는 한 건에 200자까지라, 글자 수로 자르지 않고 내용 단위로 나눕니다.
   - 첫 메시지: 날짜 + 날씨 + 금융
-  - 이후: 뉴스 1건당 메시지 1건 (버튼을 누르면 해당 기사로 이동)
+  - 이후: 뉴스 1건당 메시지 1건
 """
 
 from datetime import datetime, timedelta, timezone
@@ -28,7 +28,7 @@ def _shorten(text: str, max_len: int) -> str:
     return cut[: end + 2] if end >= max_len // 3 else cut.rstrip() + "…"
 
 
-def _overview_messages() -> list[dict]:
+def _overview_messages() -> list[str]:
     now = datetime.now(KST)
     title = f"🌅 {now.month}월 {now.day}일({'월화수목금토일'[now.weekday()]}) 아침 브리핑"
     try:
@@ -40,20 +40,20 @@ def _overview_messages() -> list[dict]:
 
     combined = f"{title}\n\n{weather}\n\n{finance}"
     if len(combined) <= KAKAO_TEXT_MAX_LEN:
-        return [{"text": combined}]
-    return [{"text": f"{title}\n\n{weather}"}, {"text": finance}]
+        return [combined]
+    return [f"{title}\n\n{weather}", finance]
 
 
-def _news_message(number: int, total: int, item: dict) -> dict:
+def _news_message(number: int, total: int, item: dict) -> str:
     head = _shorten(f"📰 뉴스 {number}/{total}\n{item['title']}", 110)
     text = head
     if item["summary"]:
         text += "\n\n" + _shorten(item["summary"], KAKAO_TEXT_MAX_LEN - len(head) - 2)
-    return {"text": text, "link": item["link"], "button": "기사 보기"}
+    return text
 
 
-def build_messages() -> list[dict]:
-    """카카오톡으로 보낼 메시지 목록. 각 항목은 text 와 선택 항목 link, button."""
+def build_messages() -> list[str]:
+    """카카오톡으로 보낼 메시지 목록."""
     messages = _overview_messages()
     news = summarize_news_list(fetch_news_articles(count=NEWS_COUNT))
     messages += [_news_message(i, len(news), item) for i, item in enumerate(news, start=1)]

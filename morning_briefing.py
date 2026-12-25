@@ -41,7 +41,7 @@ def main():
         print(f"[오류] 브리핑 생성 실패: {e}")
         sys.exit(1)
 
-    print("\n\n----- 다음 메시지 -----\n".join(m["text"] for m in messages))
+    print("\n\n----- 다음 메시지 -----\n".join(messages))
     print("-" * 50)
 
     if args.preview:
